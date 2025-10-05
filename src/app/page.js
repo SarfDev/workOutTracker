@@ -1,11 +1,21 @@
+"use client";
 import { useState, useEffect } from 'react';
-import { Plus, Calendar, TrendingUp, X, Upload, Download } from 'lucide-react';
+import { Upload, TrendingUp, Calendar, Dumbbell, BarChart3 } from 'lucide-react';
+import WorkoutCard from '../components/WorkoutCard';
+import WorkoutModal from '../components/WorkoutModal';
+import WorkoutHistory from '../components/WorkoutHistory';
+import ProgressChart from '../components/ProgressChart';
+import ExportModal from '../components/ExportModal';
+import { defaultWorkoutCard } from '../data/defaultWorkout';
+import { parseExerciseData, calculateWeeklyStats } from '../utils/dataParser';
 
 export default function Home() {
   const [workoutCards, setWorkoutCards] = useState([]);
   const [selectedCard, setSelectedCard] = useState(null);
   const [showModal, setShowModal] = useState(false);
+  const [showExportModal, setShowExportModal] = useState(false);
   const [workoutHistory, setWorkoutHistory] = useState([]);
+  const [selectedView, setSelectedView] = useState('overview');
 
   useEffect(() => {
     const savedCards = localStorage.getItem('workoutCards');
@@ -14,62 +24,7 @@ export default function Home() {
     if (savedCards) {
       setWorkoutCards(JSON.parse(savedCards));
     } else {
-      // Card di default
-      const defaultCard = {
-        id: 1,
-        name: 'PPL + UL',
-        workouts: {
-          'Forearm + Core': [
-            { name: 'Hanging leg raises', sets: '3x12-15', weight: '15kg' },
-            { name: 'Crunch machine', sets: '3x12-15', weight: '30kg' },
-            { name: 'Wrist curls', sets: '3x12-20', weight: '10kg' }
-          ],
-          'Upper Body': [
-            { name: 'Dips', sets: '3x6-10', weight: '32.25kg' },
-            { name: 'Incline chest press', sets: '3x8-12', weight: '50kg' },
-            { name: 'Seated flyes', sets: '3x12-15', weight: '45kg' },
-            { name: 'Seated flyes (back off)', sets: '1x15-20', weight: '25kg' },
-            { name: 'Pull ups', sets: '3x6-9', weight: '20kg' },
-            { name: 'Pull ups (back off)', sets: '2x12-15', weight: 'bodyweight' },
-            { name: 'Deficit Pendlay Row', sets: '3x6-10', weight: '50kg' },
-            { name: 'Bayesian curl', sets: '3x10-12', weight: '12kg' },
-            { name: 'Cable overhead triceps press', sets: '3x8-10', weight: '17.5kg' },
-            { name: 'Lateral raises', sets: '3x8-10', weight: '5kg' }
-          ],
-          'Lower Body': [
-            { name: 'Seated leg curl', sets: '3x8-10', weight: '50kg' },
-            { name: 'Barbell squat', sets: '3x5-8', weight: '90kg' },
-            { name: 'Romanian deadlift', sets: '3x6-8', weight: '60kg' },
-            { name: 'Walking lunges barbell', sets: '3x18-20', weight: '20kg' },
-            { name: 'Leg extension', sets: '3x8-10', weight: '55kg' },
-            { name: 'Hip adductor', sets: '3x8-10', weight: '50kg' },
-            { name: 'Standing calf raises', sets: '3x10-16', weight: '' }
-          ],
-          'Upper Body 2': [
-            { name: 'Muscle up', sets: '3x3-5', weight: '' },
-            { name: 'Pull ups', sets: '3x6-9', weight: '20kg' },
-            { name: 'Pull ups (back off)', sets: '1x7-9', weight: '' },
-            { name: 'Low row', sets: '3x12-15', weight: '30kg' },
-            { name: 'Military press', sets: '3x10-12', weight: '30kg' },
-            { name: 'Rear delt', sets: '3x8-12', weight: '20kg' },
-            { name: 'Dips', sets: '3x6-10', weight: '35kg' },
-            { name: 'Seated flyes', sets: '3x12-15', weight: '40kg' },
-            { name: 'Cable hammer curl', sets: '3x12-15', weight: '12kg' },
-            { name: 'Preacher curl', sets: '3x12-15', weight: '20kg' },
-            { name: 'Cable overhead triceps press', sets: '3x8-10', weight: '15kg' },
-            { name: 'French press', sets: '3x8-10', weight: '10kg' }
-          ],
-          'Leg': [
-            { name: 'Lying leg curl', sets: '3x8-10', weight: '25kg' },
-            { name: 'Barbell squat', sets: '3x5-8', weight: '80kg' },
-            { name: 'Leg extension', sets: '3x8-10', weight: '55kg' },
-            { name: 'Hip abductor', sets: '3x8-10', weight: '40kg' },
-            { name: 'Walking lunges', sets: '3x12-17', weight: '14kg per lato' },
-            { name: 'Standing calf raises', sets: '3x10-16', weight: '20kg' }
-          ]
-        }
-      };
-      setWorkoutCards([defaultCard]);
+      setWorkoutCards([defaultWorkoutCard]);
     }
 
     if (savedHistory) {
@@ -137,215 +92,140 @@ export default function Home() {
     });
   };
 
-  const WorkoutModal = ({ card, onClose }) => {
-    const [selectedWorkout, setSelectedWorkout] = useState(null);
-    const [exercises, setExercises] = useState({});
-    const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
+  const saveWorkout = (newWorkout) => {
+    setWorkoutHistory([...workoutHistory, newWorkout]);
+  };
 
-    const handleSubmit = () => {
-      const newWorkout = {
-        id: Date.now(),
-        cardId: card.id,
-        cardName: card.name,
-        workoutType: selectedWorkout,
-        date: date,
-        exercises: exercises
-      };
-      setWorkoutHistory([...workoutHistory, newWorkout]);
-      onClose();
-    };
+  const updateWorkout = (updatedWorkout) => {
+    setWorkoutHistory(workoutHistory.map(w => 
+      w.id === updatedWorkout.id ? updatedWorkout : w
+    ));
+  };
 
-    if (!selectedWorkout) {
-      return (
-        <div className="fixed inset-0 bg-black bg-opacity-80 flex items-center justify-center p-4 z-50">
-          <div className="bg-zinc-900 border border-zinc-800 rounded-lg max-w-2xl w-full">
-            <div className="border-b border-zinc-800 p-6 flex justify-between items-center">
-              <h3 className="text-2xl font-bold text-white">Seleziona Workout</h3>
-              <button onClick={onClose} className="text-zinc-400 hover:text-white">
-                <X size={24} />
-              </button>
-            </div>
-            
-            <div className="p-6 space-y-3">
-              {Object.keys(card.workouts).map((workoutName) => (
-                <button
-                  key={workoutName}
-                  onClick={() => setSelectedWorkout(workoutName)}
-                  className="w-full bg-zinc-800 hover:bg-zinc-700 text-white p-4 rounded-lg text-left border border-zinc-700 transition-colors"
-                >
-                  <div className="font-bold">{workoutName}</div>
-                  <div className="text-sm text-zinc-400 mt-1">
-                    {card.workouts[workoutName].length} esercizi
-                  </div>
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-      );
+  const deleteWorkout = (workoutId) => {
+    if (confirm('Eliminare questo allenamento?')) {
+      setWorkoutHistory(workoutHistory.filter(w => w.id !== workoutId));
     }
+  };
 
-    return (
-      <div className="fixed inset-0 bg-black bg-opacity-80 flex items-center justify-center p-4 z-50 overflow-y-auto">
-        <div className="bg-zinc-900 border border-zinc-800 rounded-lg max-w-2xl w-full my-8">
-          <div className="sticky top-0 bg-zinc-900 border-b border-zinc-800 p-6 flex justify-between items-center">
+  const weeklyStats = calculateWeeklyStats(workoutHistory);
+
+  return (
+    <div className="min-h-screen bg-black text-white">
+      <div className="bg-gradient-to-br from-blue-600 via-purple-600 to-pink-600 pt-8 pb-16">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-8">
             <div>
-              <h3 className="text-2xl font-bold text-white">{selectedWorkout}</h3>
-              <p className="text-zinc-400 text-sm mt-1">{card.name}</p>
+              <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black mb-2">
+                WORKOUT<br />TRACKER
+              </h1>
+              <p className="text-lg sm:text-xl text-white/80 font-medium">
+                Track. Improve. Dominate.
+              </p>
             </div>
-            <button onClick={onClose} className="text-zinc-400 hover:text-white">
-              <X size={24} />
-            </button>
-          </div>
-          
-          <div className="p-6">
-            <div className="mb-6">
-              <label className="block text-sm font-medium text-zinc-300 mb-2">Data</label>
-              <input 
-                type="date" 
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-                className="w-full px-4 py-3 bg-zinc-800 border border-zinc-700 rounded-lg text-white focus:border-blue-500 focus:outline-none"
+            <label className="bg-white text-black px-6 py-3 rounded-full font-bold cursor-pointer inline-flex items-center gap-2 hover:scale-105 transition-transform shadow-xl">
+              <Upload size={20} />
+              <span className="hidden sm:inline">Carica Scheda</span>
+              <span className="sm:hidden">Carica</span>
+              <input
+                type="file"
+                accept=".json"
+                onChange={handleFileUpload}
+                className="hidden"
               />
-            </div>
+            </label>
+          </div>
 
-            <div className="space-y-4">
-              {card.workouts[selectedWorkout].map((exercise, idx) => (
-                <div key={idx} className="bg-zinc-800 border border-zinc-700 rounded-lg p-4">
-                  <div className="font-medium text-white mb-1">{exercise.name}</div>
-                  <div className="text-sm text-zinc-400 mb-3">{exercise.sets} - {exercise.weight}</div>
-                  <input
-                    type="text"
-                    placeholder="Es: 12, 10, 8 o 12x50kg, 10x50kg, 8x50kg"
-                    className="w-full px-4 py-2 bg-zinc-900 border border-zinc-700 rounded-lg text-white placeholder-zinc-500 focus:border-blue-500 focus:outline-none"
-                    onChange={(e) => setExercises({...exercises, [exercise.name]: e.target.value})}
-                  />
-                </div>
-              ))}
-            </div>
-
+          <div className="flex gap-2 sm:gap-4 overflow-x-auto pb-2">
             <button
-              onClick={handleSubmit}
-              className="w-full mt-6 bg-blue-600 hover:bg-blue-700 text-white py-3 rounded-lg font-medium transition-colors"
+              onClick={() => setSelectedView('overview')}
+              className={`px-4 sm:px-6 py-2 sm:py-3 rounded-full font-bold whitespace-nowrap transition-all ${
+                selectedView === 'overview'
+                  ? 'bg-white text-black shadow-xl'
+                  : 'bg-white/20 text-white hover:bg-white/30'
+              }`}
             >
-              Salva Allenamento
+              <Dumbbell className="inline mr-2" size={18} />
+              Schede
+            </button>
+            <button
+              onClick={() => setSelectedView('progress')}
+              className={`px-4 sm:px-6 py-2 sm:py-3 rounded-full font-bold whitespace-nowrap transition-all ${
+                selectedView === 'progress'
+                  ? 'bg-white text-black shadow-xl'
+                  : 'bg-white/20 text-white hover:bg-white/30'
+              }`}
+            >
+              <BarChart3 className="inline mr-2" size={18} />
+              Progressi
+            </button>
+            <button
+              onClick={() => setSelectedView('history')}
+              className={`px-4 sm:px-6 py-2 sm:py-3 rounded-full font-bold whitespace-nowrap transition-all ${
+                selectedView === 'history'
+                  ? 'bg-white text-black shadow-xl'
+                  : 'bg-white/20 text-white hover:bg-white/30'
+              }`}
+            >
+              <Calendar className="inline mr-2" size={18} />
+              Storico
             </button>
           </div>
         </div>
       </div>
-    );
-  };
 
-  return (
-    <div className="min-h-screen bg-black text-white">
-      <div className="max-w-7xl mx-auto p-6">
-        <header className="mb-12 text-center">
-          <h1 className="text-5xl font-bold mb-2">Workout Tracker</h1>
-          <p className="text-zinc-400">Le tue schede di allenamento</p>
-        </header>
-
-        <div className="mb-8 flex justify-center">
-          <label className="bg-blue-600 hover:bg-blue-700 text-white px-6 py-3 rounded-lg font-medium cursor-pointer inline-flex items-center gap-2 transition-colors">
-            <Upload size={20} />
-            Carica Nuova Scheda (JSON)
-            <input
-              type="file"
-              accept=".json"
-              onChange={handleFileUpload}
-              className="hidden"
-            />
-          </label>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {workoutCards.map((card) => {
-            const monthlyStats = getMonthlyStats(card.id);
-            const totalWorkouts = Object.keys(card.workouts).length;
-            
-            return (
-              <div key={card.id} className="bg-zinc-900 border border-zinc-800 rounded-lg overflow-hidden hover:border-blue-500 transition-colors">
-                <div className="bg-gradient-to-r from-blue-600 to-blue-800 p-6">
-                  <h2 className="text-2xl font-bold text-white mb-2">{card.name}</h2>
-                  <p className="text-blue-100">{totalWorkouts} workout disponibili</p>
-                </div>
-
-                <div className="p-6 space-y-4">
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="bg-zinc-800 p-4 rounded-lg border border-zinc-700">
-                      <div className="flex items-center gap-2 mb-2">
-                        <Calendar className="text-blue-500" size={20} />
-                        <span className="text-2xl font-bold">{monthlyStats.length}</span>
-                      </div>
-                      <p className="text-sm text-zinc-400">Questo mese</p>
-                    </div>
-
-                    <div className="bg-zinc-800 p-4 rounded-lg border border-zinc-700">
-                      <div className="flex items-center gap-2 mb-2">
-                        <TrendingUp className="text-blue-500" size={20} />
-                        <span className="text-2xl font-bold">
-                          {monthlyStats.length > 0 ? Math.round(monthlyStats.length / (new Date().getDate()) * 30) : 0}
-                        </span>
-                      </div>
-                      <p className="text-sm text-zinc-400">Proiezione</p>
-                    </div>
-                  </div>
-
-                  <button
-                    onClick={() => { setSelectedCard(card); setShowModal(true); }}
-                    className="w-full bg-blue-600 hover:bg-blue-700 text-white py-3 rounded-lg font-medium flex items-center justify-center gap-2 transition-colors"
-                  >
-                    <Plus size={20} />
-                    Aggiungi Sessione
-                  </button>
-
-                  <div className="flex gap-2">
-                    <button
-                      onClick={() => exportCard(card)}
-                      className="flex-1 bg-zinc-800 hover:bg-zinc-700 text-white py-2 rounded-lg text-sm border border-zinc-700 flex items-center justify-center gap-2 transition-colors"
-                    >
-                      <Download size={16} />
-                      Esporta
-                    </button>
-                    {workoutCards.length > 1 && (
-                      <button
-                        onClick={() => deleteCard(card.id)}
-                        className="flex-1 bg-red-600 hover:bg-red-700 text-white py-2 rounded-lg text-sm transition-colors"
-                      >
-                        Elimina
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        {workoutHistory.length > 0 && (
-          <div className="mt-12 bg-zinc-900 border border-zinc-800 rounded-lg p-6">
-            <h2 className="text-2xl font-bold mb-6">Storico Allenamenti</h2>
-            <div className="space-y-3">
-              {[...workoutHistory].reverse().slice(0, 15).map((workout) => (
-                <div key={workout.id} className="bg-zinc-800 border border-zinc-700 rounded-lg p-4 hover:bg-zinc-750 transition-colors">
-                  <div className="flex justify-between items-start mb-2">
-                    <div>
-                      <h4 className="font-bold text-white">{workout.workoutType}</h4>
-                      <p className="text-sm text-zinc-400">{workout.cardName}</p>
-                    </div>
-                    <span className="text-sm text-blue-400">{new Date(workout.date).toLocaleDateString('it-IT')}</span>
-                  </div>
-                  <div className="text-sm text-zinc-500">
-                    {Object.keys(workout.exercises).length} esercizi completati
-                  </div>
-                </div>
-              ))}
-            </div>
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 -mt-8">
+        {selectedView === 'overview' && (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
+            {workoutCards.map((card) => {
+              const monthlyStats = getMonthlyStats(card.id);
+              
+              return (
+                <WorkoutCard
+                  key={card.id}
+                  card={card}
+                  monthlyStats={monthlyStats}
+                  onAddSession={() => { setSelectedCard(card); setShowModal(true); }}
+                  onExport={() => exportCard(card)}
+                  onDelete={() => deleteCard(card.id)}
+                  canDelete={workoutCards.length > 1}
+                />
+              );
+            })}
           </div>
+        )}
+
+        {selectedView === 'progress' && (
+          <ProgressChart 
+            weeklyStats={weeklyStats} 
+            workoutHistory={workoutHistory}
+            onExport={() => setShowExportModal(true)}
+          />
+        )}
+
+        {selectedView === 'history' && (
+          <WorkoutHistory 
+            workouts={workoutHistory}
+            onEdit={updateWorkout}
+            onDelete={deleteWorkout}
+          />
         )}
       </div>
 
       {showModal && selectedCard && (
-        <WorkoutModal card={selectedCard} onClose={() => { setShowModal(false); setSelectedCard(null); }} />
+        <WorkoutModal 
+          card={selectedCard} 
+          onClose={() => { setShowModal(false); setSelectedCard(null); }}
+          onSave={saveWorkout}
+        />
+      )}
+
+      {showExportModal && (
+        <ExportModal
+          workoutHistory={workoutHistory}
+          weeklyStats={weeklyStats}
+          onClose={() => setShowExportModal(false)}
+        />
       )}
     </div>
   );
